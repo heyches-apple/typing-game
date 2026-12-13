@@ -1,6 +1,6 @@
 # KEYWAY — Project Handoff & Master Spec
 
-`Doc v0.5` · `Status: Stage 2 (building): M3 ✅ verified, R1 next` · `App v0.3.0` · `Owner: user`
+`Doc v0.6` · `Status: Stage 2 (building): R1 🧪 awaiting manual test, then M4` · `App v0.3.1` · `Owner: user`
 
 The **single source of truth** for Keyway, built to survive the loss of every chat thread. It merges
 (a) the user's original master prompt, (b) an AI review of it, and (c) the resolved fixes and defaults.
@@ -310,7 +310,7 @@ Typing stays calm. Arcade effects (explosions, blur, shake, particles) are opt-i
 
 One-way flow: `input → typingEngine → (metrics, mastery) → generator`. In parallel `typingEngine → PerformanceState → movement → sceneView`. `line end → interlude (movement + economy line reward)`; `leg end → economy leg bonus → shop`. Nothing writes back into learning modules except typingEngine results.
 
-*Present as of app v0.3.0 (single file, before R1):* config, util, settings, layout, input, typingEngine, metrics, keyboardView, handsView, promptView, hudView, selfTest, app. Exercises are 4 fixed demo lines in `CONFIG.demoExercises` until M5. Results are kept in memory only until M4.
+*Present as of app v0.3.1 (R1, multi-file layout per D10):* config, util, settings, layout, input, typingEngine, metrics, keyboardView, handsView, promptView, hudView, selfTest, app. Exercises are 4 fixed demo lines in `CONFIG.demoExercises` until M5. Results are kept in memory only until M4.
 
 ### 7.3 Keyboard handling rules
 - `event.key` for the typed character (compared); `event.code` for the physical key (lit key, finger).
@@ -405,8 +405,8 @@ itemStats are a **cache**, always rebuildable from exerciseResults. UI offers "E
 | M1 ✅ | Skeleton + config + layout + finger map | *v0.1.0: virtual keyboard from real keys, finger tints/labels, 10 layout self-tests, Caps Lock/layout warnings, Shift tips, digit-6 setting, focus overlay. Verified (8/8).* | — |
 | M2 ✅ | input + typingEngine (Practice) + promptView | *v0.2.0: block-and-show engine, first-try accuracy, Shift technique notes, §8 events, ✓/✕ flashes, next-key markers, typed labels, correction dots, word glow, Esc pause, 23 self-tests. Verified (8/8).* | — |
 | M3 ✅ | metrics + HUD + hands diagram | *v0.3.0: metrics module (first-try accuracy, capped active time, gross/net WPM, consistency, clean words), header HUD (accuracy rounded down, WPM after 5 chars, streak + best, line bar, leg dots), SVG hands (solid = key finger, dashed = Shift finger, both thumbs for Space), result card, in-memory ExerciseResults, leg count, 32 self-tests. Verified (8/8).* | — |
-| **R1 ⬜ (next)** | **Restructure into the repo layout (D10)** | Pure split of v0.3.0 into the `AGENTS.md` file map, no behavior change; app v0.3.1; self-test 32/32; same 8 M3 checks pass. If one reply is too long: R1a = core + io + tests, R1b = ui + app + index.html + css. | all (input: keyway.html v0.3.0) |
-| M4 ⬜ | persistence + mastery | Stats survive reload; export/import works; itemStats rebuildable | new io/persistence.js, core/mastery.js, tests; edit config.js, app.js, index.html |
+| R1 🧪 | Restructure into the repo layout (D10) | Pure split of v0.3.0 into the `AGENTS.md` file map, no behavior change; app v0.3.1; self-test 32/32; same 8 M3 checks pass. If one reply is too long: R1a = core + io + tests, R1b = ui + app + index.html + css. *v0.3.1 delivered in commit c2dfc2c (index.html, css/, js/core, js/io, js/ui, tests/). Single-file v0.3.0 removed from the repo; recoverable via git tag `v0.3.0`. Awaiting the user's manual test (self-test 32/32 + 8 M3 checks).* | — |
+| **M4 ⬜ (next)** | persistence + mastery | Stats survive reload; export/import works; itemStats rebuildable | new io/persistence.js, core/mastery.js, tests; edit config.js, app.js, index.html |
 | M5 ⬜ | content + curriculum + generator | Home-row onboarding to first words; weak-key reinforcement visible | new core/content.js, core/generator.js, data/words.js, tests; edit app.js |
 | ★ FIRST PLAYABLE | About 1 hour of home-row learning, bicycle on one countryside road, persistent progress | | |
 | M6 ⬜ | movement + sceneView (bicycle, First Miles) + interlude travel | Calm cruise during lines; travel 1/N per line with tempo from accuracy/speed; Off/reduced-motion → static card | new core/movement.js, ui/sceneView.js, tests; edit app.js, css |
@@ -468,8 +468,9 @@ The original 20 criteria plus the 18 economy criteria. In short: a beginner can 
 | D9 | When are line coins banked: each interlude or leg end? | Recommended: each interlude (atomic, keyed by exerciseId), so coins are never lost mid-leg. Alternative: "pending" until leg end. | ⏳ Open. Confirm before M7. |
 | D10 | Code structure once the project moves to a repo | Multi-file vanilla JS, no build step: plain scripts + one `KW` namespace, folder = layer (core/io/ui), ≤ ~300-line files with API headers, a test file per module, `AGENTS.md` for AI rules. Rejected for now: ES modules (need a server for file://), single file (too large for weaker AI), early React/TS (premature). | ✅ v0.5 (user delegated the choice); revisable |
 | D11 | Handoff format | Markdown at `docs/HANDOFF.md` (cheaper to read, diffable in git, safe to paste); HTML v0.4 retired. AI working rules move to `AGENTS.md`. | ✅ v0.5 (user delegated); revisable |
+| D12 | Keep the single-file v0.3.0 build in the repo after R1? | No. Removed from the working tree; preserved as git tag `v0.3.0` (commit 222ef06). Restore with `git show v0.3.0:keyway-v0.3.0.html`. | ✅ v0.6 (user) |
 
-New questions get the next ID (D12, …).
+New questions get the next ID (D13, …).
 
 ---
 
@@ -479,16 +480,17 @@ New questions get the next ID (D12, …).
 - **v0.3:** M1 ✅. Added the file-transfer rule after a paste arrived as rendered text.
 - **v0.4:** M2 delivered and ✅ (v0.2.0). Repaired a pasted self-test line. D8 reward rhythm added (§1.3, §5 rewritten, per-line payouts + leg bonus, `line_reward`, `LineReward`, reshaped `LevelReward`). D9 opened.
 - **v0.5:** M3 delivered as v0.3.0 and ✅ verified (8/8, self-test 32/32). Paste repairs during M3: 3 dropped `(` (`bad.push`, `setHint`, `announce`) and missing spaces after backticks in template strings. User is creating a git repo → **D10** (multi-file `KW` architecture) and **D11** (Markdown handoff + `AGENTS.md`) decided. New milestone **R1** (restructure, v0.3.1) inserted before M4. Rewrote §0 (rules moved to AGENTS.md), §7.1, §7.2 (file column), §10 (Files column); updated §2 (accuracy rounded down, consistency "—"), §3.3, §3.9, §8 (`pos`, nullable consistency), §11, §12.1.
+- **v0.6:** R1 delivered as v0.3.1 (multi-file layout per D10) and committed to git (c2dfc2c); 🧪 awaiting manual test. Handoff moved to `docs/HANDOFF.md` (matches D11 and AGENTS.md). Single-file v0.3.0 removed and tagged `v0.3.0` (D12). Untracked `keyway.html` deleted by user. Updated header, §7 module note, §10, §13, §14, machine-readable state.
 
 ---
 
 ## Machine-readable state
 ```json
-{"project":"Keyway","docVersion":"0.5","appVersion":"0.3.0","stage":"2-building",
- "milestones":{"M0":"done","M1":"done-verified","M2":"done-verified","M3":"done-verified"},
- "nextMilestone":"R1: split keyway.html v0.3.0 into the AGENTS.md file map, no behavior change, app v0.3.1, 32/32; then M4",
+{"project":"Keyway","docVersion":"0.6","appVersion":"0.3.1","stage":"2-building",
+ "milestones":{"M0":"done","M1":"done-verified","M2":"done-verified","M3":"done-verified","R1":"done-awaiting-test"},
+ "nextMilestone":"Verify R1 (self-test 32/32 + 8 M3 checks), then M4: persistence + mastery",
  "pendingDecisions":["D9"],
- "approvedDecisions":["D1","D2","D3","D4","D5","D6","D7","D8","D10","D11"],
+ "approvedDecisions":["D1","D2","D3","D4","D5","D6","D7","D8","D10","D11","D12"],
  "userPrefs":["full ready-to-paste files (every changed file, complete), no manual diffs",
               "one milestone per reply","thread-bloat indicator each reply",
               "milestone done only after user verifies","code via repo or ``` fences per file",
