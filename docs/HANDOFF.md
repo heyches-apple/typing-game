@@ -1,6 +1,6 @@
 # KEYWAY — Project Handoff & Master Spec
 
-`Doc v0.6` · `Status: Stage 2 (building): R1 🧪 awaiting manual test, then M4` · `App v0.3.1` · `Owner: user`
+`Doc v0.7` · `Status: Stage 2 (building): R1 ✅ verified, M4 next` · `App v0.3.1` · `Owner: user`
 
 The **single source of truth** for Keyway, built to survive the loss of every chat thread. It merges
 (a) the user's original master prompt, (b) an AI review of it, and (c) the resolved fixes and defaults.
@@ -405,7 +405,7 @@ itemStats are a **cache**, always rebuildable from exerciseResults. UI offers "E
 | M1 ✅ | Skeleton + config + layout + finger map | *v0.1.0: virtual keyboard from real keys, finger tints/labels, 10 layout self-tests, Caps Lock/layout warnings, Shift tips, digit-6 setting, focus overlay. Verified (8/8).* | — |
 | M2 ✅ | input + typingEngine (Practice) + promptView | *v0.2.0: block-and-show engine, first-try accuracy, Shift technique notes, §8 events, ✓/✕ flashes, next-key markers, typed labels, correction dots, word glow, Esc pause, 23 self-tests. Verified (8/8).* | — |
 | M3 ✅ | metrics + HUD + hands diagram | *v0.3.0: metrics module (first-try accuracy, capped active time, gross/net WPM, consistency, clean words), header HUD (accuracy rounded down, WPM after 5 chars, streak + best, line bar, leg dots), SVG hands (solid = key finger, dashed = Shift finger, both thumbs for Space), result card, in-memory ExerciseResults, leg count, 32 self-tests. Verified (8/8).* | — |
-| R1 🧪 | Restructure into the repo layout (D10) | Pure split of v0.3.0 into the `AGENTS.md` file map, no behavior change; app v0.3.1; self-test 32/32; same 8 M3 checks pass. If one reply is too long: R1a = core + io + tests, R1b = ui + app + index.html + css. *v0.3.1 delivered in commit c2dfc2c (index.html, css/, js/core, js/io, js/ui, tests/). Single-file v0.3.0 removed from the repo; recoverable via git tag `v0.3.0`. Awaiting the user's manual test (self-test 32/32 + 8 M3 checks).* | — |
+| R1 ✅ | Restructure into the repo layout (D10) | Pure split of v0.3.0 into the `AGENTS.md` file map, no behavior change; app v0.3.1; self-test 32/32; same 8 M3 checks pass. If one reply is too long: R1a = core + io + tests, R1b = ui + app + index.html + css. *v0.3.1 delivered in commit c2dfc2c (index.html, css/, js/core, js/io, js/ui, tests/). Single-file v0.3.0 removed from the repo; recoverable via git tag `v0.3.0`. Verified by user (self-test 32/32; manual checks passed, no behavior change).* | — |
 | **M4 ⬜ (next)** | persistence + mastery | Stats survive reload; export/import works; itemStats rebuildable | new io/persistence.js, core/mastery.js, tests; edit config.js, app.js, index.html |
 | M5 ⬜ | content + curriculum + generator | Home-row onboarding to first words; weak-key reinforcement visible | new core/content.js, core/generator.js, data/words.js, tests; edit app.js |
 | ★ FIRST PLAYABLE | About 1 hour of home-row learning, bicycle on one countryside road, persistent progress | | |
@@ -481,14 +481,15 @@ New questions get the next ID (D13, …).
 - **v0.4:** M2 delivered and ✅ (v0.2.0). Repaired a pasted self-test line. D8 reward rhythm added (§1.3, §5 rewritten, per-line payouts + leg bonus, `line_reward`, `LineReward`, reshaped `LevelReward`). D9 opened.
 - **v0.5:** M3 delivered as v0.3.0 and ✅ verified (8/8, self-test 32/32). Paste repairs during M3: 3 dropped `(` (`bad.push`, `setHint`, `announce`) and missing spaces after backticks in template strings. User is creating a git repo → **D10** (multi-file `KW` architecture) and **D11** (Markdown handoff + `AGENTS.md`) decided. New milestone **R1** (restructure, v0.3.1) inserted before M4. Rewrote §0 (rules moved to AGENTS.md), §7.1, §7.2 (file column), §10 (Files column); updated §2 (accuracy rounded down, consistency "—"), §3.3, §3.9, §8 (`pos`, nullable consistency), §11, §12.1.
 - **v0.6:** R1 delivered as v0.3.1 (multi-file layout per D10) and committed to git (c2dfc2c); 🧪 awaiting manual test. Handoff moved to `docs/HANDOFF.md` (matches D11 and AGENTS.md). Single-file v0.3.0 removed and tagged `v0.3.0` (D12). Untracked `keyway.html` deleted by user. Updated header, §7 module note, §10, §13, §14, machine-readable state.
+- **v0.7:** R1 ✅ verified by user (v0.3.1: self-test 32/32, manual checks passed, no behavior change vs v0.3.0). Next: M4 (persistence + mastery).
 
 ---
 
 ## Machine-readable state
 ```json
-{"project":"Keyway","docVersion":"0.6","appVersion":"0.3.1","stage":"2-building",
- "milestones":{"M0":"done","M1":"done-verified","M2":"done-verified","M3":"done-verified","R1":"done-awaiting-test"},
- "nextMilestone":"Verify R1 (self-test 32/32 + 8 M3 checks), then M4: persistence + mastery",
+{"project":"Keyway","docVersion":"0.7","appVersion":"0.3.1","stage":"2-building",
+ "milestones":{"M0":"done","M1":"done-verified","M2":"done-verified","M3":"done-verified","R1":"done-verified"},
+ "nextMilestone":"M4: persistence + mastery",
  "pendingDecisions":["D9"],
  "approvedDecisions":["D1","D2","D3","D4","D5","D6","D7","D8","D10","D11","D12"],
  "userPrefs":["full ready-to-paste files (every changed file, complete), no manual diffs",
