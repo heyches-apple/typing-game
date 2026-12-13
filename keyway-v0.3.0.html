@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keyway v0.3.0 (M3)</title>
+<style>
+:root{
+/* One key unit. Sized so HUD + scene + prompt + keyboard + hands fit 1366x768 without scrolling. */
+--u:min(4vw,5.6vh,56px);
+--gap:calc(var(--u)*0.08);
+--ink:#1b2333; --muted:#5b6475; --bg:#f4f1ea; --panel:#fffdf8; --line:#d6cfbf;
+/* Colorblind-friendly tints, mirrored by finger type; L/R told apart by labels */
+--f-pinky:#dcc6f2; --f-ring:#bcdcf5; --f-middle:#c4ebd3; --f-index:#ffd9a8; --f-thumb:#e2e2e2;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg);
+display:grid;grid-template-rows:auto 31vh 1fr auto;height:100vh;overflow:hidden}
+/* ---- Header + HUD ---- */
+header{display:flex;align-items:center;gap:14px;padding:6px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px;position:relative;z-index:5}
+.brand{font-weight:800;letter-spacing:.08em;font-size:15px}
+.muted{color:var(--muted)}
+.spacer{flex:1}
+header select{font:inherit;padding:2px 4px}
+#hud{display:flex;align-items:center;gap:14px;padding:2px 10px;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+#hud .hi{white-space:nowrap}
+#hud b{font-variant-numeric:tabular-nums;display:inline-block;min-width:2.2em;font-size:14px}
+#hudBest{font-size:11px}
+.bar{display:inline-block;width:70px;height:8px;border-radius:4px;background:#e9e4d8;border:1px solid var(--line);vertical-align:middle;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width 120ms ease-out}
+#hudLegDots{letter-spacing:1px;font-size:12px}
+details#selftest{position:relative}
+details#selftest summary{cursor:pointer;padding:2px 8px;border-radius:10px;background:#eef1f7;list-style:none}
+details#selftest summary::-webkit-details-marker{display:none}
+details#selftest.pass summary{background:#dff3e6}
+details#selftest.fail summary{background:#fbe1e1}
+details#selftest ol{position:absolute;right:0;top:26px;width:480px;max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 10px 10px 34px;margin:0;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+details#selftest li{margin:3px 0}
+details#selftest li.bad{color:#a01818}
+/* ---- Scene (static until M6) ---- */
+#scene{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
+#scene svg{width:100%;height:100%;display:block}
+#scene .note{position:absolute;right:10px;bottom:6px;font-size:11px;background:rgba(255,255,255,.75);padding:1px 6px;border-radius:6px;color:var(--muted)}
+/* ---- Prompt area ---- */
+#prompt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;position:relative;min-height:0;padding:4px 16px}
+.ready{font-size:12px;color:#2e7d4f;font-weight:600}
+.info{font-size:15px;color:var(--muted);text-align:center;min-height:1.3em}
+.info b{color:var(--ink)}
+.result .big{font-size:26px;font-weight:800;color:var(--ink);vertical-align:-3px;margin-right:4px}
+.hint{font-size:14px;text-align:center;min-height:1.3em}
+.warn{font-size:14px;color:#8a5a00;min-height:1.2em;text-align:center}
+#focusOverlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(244,241,234,.94);font-size:20px;font-weight:600;cursor:pointer;z-index:3}
+#focusOverlay[hidden]{display:none}
+/* ---- Prompt text ---- */
+#promptText{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:clamp(24px,5.4vh,46px);font-weight:600;
+display:flex;flex-wrap:wrap;justify-content:center;max-width:94vw;padding-top:22px;line-height:1.35}
+#promptText .w{display:inline-block;white-space:pre;border-radius:6px}
+#promptText .ch{position:relative;display:inline-block;color:#8f97a6;border-radius:4px;
+text-decoration:underline dotted rgba(27,35,51,.3);text-decoration-thickness:2px;text-underline-offset:.22em}
+#promptText .ch.done{color:var(--ink);text-decoration:none}
+#promptText .ch.fixed::after{content:'';position:absolute;left:50%;bottom:-3px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#c43c3c}
+#promptText .ch.cur{color:var(--ink);background:#fff1bf;box-shadow:inset 0 -.12em 0 var(--ink);text-decoration:none}
+#promptText .ch.sp.cur{color:#7d8696}
+#promptText .ch.cur.err{background:#f9cfcf;color:#7a0b0b;box-shadow:inset 0 -.12em 0 #b00000;
+text-decoration:underline wavy #b00000;text-decoration-thickness:2px;text-underline-offset:.2em}
+#promptText .ch .lbl{position:absolute;bottom:100%;left:50%;transform:translate(-50%,-2px);font:600 12px/1.3 system-ui,sans-serif;
+background:#a01818;color:#fff;padding:1px 6px;border-radius:4px;white-space:nowrap;pointer-events:none}
+#promptText .w.glow{animation:kwGlow 520ms ease-out}
+@keyframes kwGlow{from{background:rgba(255,214,102,.7)}to{background:transparent}}
+/* ---- Keyboard + hands ---- */
+footer{padding:6px 0 8px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.kbrow{display:flex;align-items:flex-end;gap:calc(var(--u)*.3)}
+#kb{display:flex;flex-direction:column;gap:var(--gap)}
+.row{display:flex;gap:var(--gap)}
+.key,.kspacer{width:calc(var(--u)*var(--w) - var(--gap));height:calc(var(--u) - var(--gap));flex:none}
+.key{position:relative;display:flex;align-items:center;justify-content:center;border:1.5px solid rgba(0,0,0,.28);
+border-radius:calc(var(--u)*.14);font-weight:600;font-size:calc(var(--u)*.36);box-shadow:0 2px 0 rgba(0,0,0,.28);
+transition:transform 70ms ease-out,box-shadow 70ms ease-out;user-select:none}
+.key.small{font-size:calc(var(--u)*.24)}
+.key .sh{position:absolute;top:1px;left:5px;font-size:calc(var(--u)*.22);opacity:.75}
+.key .fl{position:absolute;bottom:1px;right:4px;font-size:calc(var(--u)*.19);font-weight:800;opacity:.7;letter-spacing:.02em}
+.key .bump{position:absolute;bottom:calc(var(--u)*.16);left:50%;width:calc(var(--u)*.28);height:2px;margin-left:calc(var(--u)*-.14);background:var(--ink);border-radius:2px;opacity:.6}
+.key .mark{position:absolute;top:1px;right:4px;font-size:calc(var(--u)*.26);font-weight:900;line-height:1}
+.t-pinky{background:var(--f-pinky)} .t-ring{background:var(--f-ring)} .t-middle{background:var(--f-middle)}
+.t-index{background:var(--f-index)} .t-thumb{background:var(--f-thumb)}
+.key.down{transform:translateY(2px);box-shadow:none;outline:3px solid var(--ink);outline-offset:1px;filter:brightness(.82) saturate(1.5)}
+.key.next{outline:4px solid var(--ink);outline-offset:2px;z-index:1;animation:kwPulse 1.1s ease-in-out infinite}
+.key.next::after{content:'';position:absolute;top:0;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--ink)}
+@keyframes kwPulse{0%,100%{outline-offset:1px}50%{outline-offset:5px}}
+.key.ok{background:#3c9a5f;color:#fff;animation:kwPop 300ms ease-out}
+.key.ok .mark::before{content:'✓'}
+.key.bad{background:#d64545;color:#fff;outline:3px dashed #5c0000;outline-offset:1px}
+.key.bad .mark::before{content:'✕'}
+@keyframes kwPop{0%{transform:scale(1)}40%{transform:scale(1.08)}100%{transform:scale(1)}}
+/* Hand diagram (M3): highlight = thick ink outline + ▼ marker + bold label (not color alone) */
+.hand{width:calc(var(--u)*3.6);height:calc(var(--u)*4.4);flex:none}
+.hand svg{width:100%;height:100%;display:block;overflow:visible}
+.hand .shape{stroke:rgba(0,0,0,.35);stroke-width:1.2;opacity:.55}
+.hand .palm{fill:#efe7db;stroke:rgba(0,0,0,.3);stroke-width:1.2}
+.hand .palm-label{font:700 9px system-ui,sans-serif;fill:var(--muted);text-anchor:middle;letter-spacing:.08em}
+.hand .fg text{font:700 9px system-ui,sans-serif;fill:var(--muted);text-anchor:middle}
+.hand .fg .mk{fill:var(--ink);visibility:hidden}
+.hand .fg.on .shape{opacity:1;stroke:var(--ink);stroke-width:3.4}
+.hand .fg.on text{fill:var(--ink);font-size:11px}
+.hand .fg.on .mk{visibility:visible}
+.hand .fg.shift .shape{opacity:1;stroke:var(--ink);stroke-width:2.6;stroke-dasharray:5 3}
+.hand .fg.shift text{fill:var(--ink)}
+.hand .fg.shift .mk{visibility:visible}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap;justify-content:center}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.3)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){
+.key{transition:none}
+.key.down{transform:none}
+.key.next,.key.ok,#promptText .w.glow{animation:none}
+.bar i{transition:none}
+}
+</style>
+</head>
+<body>
+<header>
+<span class="brand">KEYWAY</span>
+<span class="muted" id="modeLabel">M3 · Practice</span>
+<div id="hud" aria-label="Progress">
+<span class="hi" title="First-try accuracy on this line: a character counts as an error if the first key pressed was wrong, even if corrected">Accuracy <b id="hudAcc">—</b></span>
+<span class="hi" title="Net words per minute on this line (5 characters = 1 word; pauses capped at 2 s). Shown after 5 characters.">WPM <b id="hudWpm">—</b></span>
+<span class="hi" title="Characters in a row correct on the first try">Streak <b id="hudStreak">0</b><span class="muted" id="hudBest"></span></span>
+<span class="hi" title="Characters completed on this line">Line <span class="bar"><i id="hudBar"></i></span> <b id="hudLine">0/0</b></span>
+<span class="hi" title="Lines completed in this leg">Leg <span id="hudLegDots" aria-hidden="true"></span> <b id="hudLeg">0/5</b></span>
+</div>
+<span class="spacer"></span>
+<label>Digit 6:
+<select id="digit6">
+<option value="RI">Right index (default)</option>
+<option value="LI">Left index</option>
+</select>
+</label>
+<details id="selftest"><summary>Self-test…</summary><ol id="selftestList"></ol></details>
+<span class="muted" id="ver"></span>
+</header>
+<section id="scene" aria-hidden="true">
+<svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#bfe0f5"/><stop offset="1" stop-color="#f3ead6"/>
+</linearGradient>
+</defs>
+<rect width="1200" height="300" fill="url(#sky)"/>
+<circle cx="960" cy="80" r="34" fill="#ffe7a3"/>
+<path d="M0 210 Q150 140 320 190 T640 180 T960 170 T1200 185 V300 H0Z" fill="#a9cf9a"/>
+<path d="M0 240 Q200 200 420 235 T860 225 T1200 238 V300 H0Z" fill="#8bbd7c"/>
+<path d="M0 268 H1200 V300 H0Z" fill="#b9a98c"/>
+<path d="M0 283 H1200" stroke="#f6f0e2" stroke-width="3" stroke-dasharray="36 28"/>
+</svg>
+<span class="note">Scenery is static until M6</span>
+</section>
+<main id="prompt" aria-label="Typing area">
+<div class="ready" id="ready">● Ready: type the line below</div>
+<div id="promptText"></div>
+<div class="info" id="nextInfo"></div>
+<div class="hint" id="hint"></div>
+<div class="warn" id="warnings" aria-live="polite"></div>
+<div id="focusOverlay" hidden>Click or press any key to resume.</div>
+<div id="live" class="sr-only" aria-live="polite"></div>
+</main>
+<footer>
+<div class="kbrow">
+<div class="hand" id="handL" aria-hidden="true"></div>
+<div id="kb" aria-hidden="true"></div>
+<div class="hand" id="handR" aria-hidden="true"></div>
+</div>
+<div class="legend" id="legend"></div>
+</footer>
+<script>
+(() => {
+'use strict';
+/* Prototype note: modules are namespaced objects in one classic script.
+Inline ES modules can't import each other without a build step, so banners mark
+the module boundaries for the Phase B port (see handoff §7.1). */
+// ===== MODULE: config =====
+// Public API: CONFIG (frozen tunables)
+const CONFIG = Object.freeze({
+version: '0.3.0',
+milestone: 'M3',
+storageKey: 'keyway.settings',
+minPressVisibleMs: 120, // keep quick taps visible on the virtual keyboard
+flashMs: 380, // ✓ / ✕ key flash duration
+nextExerciseGuardMs: 400, // ignore Space/Enter right after finishing (reflex presses)
+layoutMismatchWindow: 20, // letter keystrokes sampled for the layout heuristic
+layoutMismatchThreshold: 3,
+legLength: 5, // D3: lines per leg (leg screen arrives in M7)
+metrics: Object.freeze({
+gapCapMs: 2000, // §2 active time: each gap between keystrokes capped at 2.0 s
+minGapsForConsistency: 2, // fewer gaps than this -> consistency shown as "—"
+liveWpmMinChars: 5 // live HUD WPM appears after this many characters
+}),
+// Temporary fixed exercises. The content + generator modules replace these in M5.
+demoExercises: Object.freeze([
+'fff jjj fj jf fjf jfj', // artificial on purpose: find the F/J bumps (motor skill)
+'dad sad lad add ask all fall',
+'a lad asks dad; all salads fall',
+'Sal adds a flask; Dad falls.' // capitals (opposite-hand Shift) + punctuation
+]),
+defaults: Object.freeze({
+soundVol: 0.6, musicVol: 0.4, muted: false, animation: 'full',
+highContrast: false, layout: 'us-qwerty', digit6Finger: 'RI'
+})
+});
+// ===== MODULE: util =====
+// Public API: util.esc(s) -> HTML-escaped string, util.uuid() -> id string
+const util = Object.freeze({
+esc: s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
+uuid: () => {
+try { if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID(); }
+catch (_) { /* fall through */ }
+return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+});
+// ===== MODULE: settings =====
+// Public API: settings.load() -> Settings, settings.save(Settings)
+// (Settings live in localStorage per §8; IndexedDB persistence arrives in M4.)
+const settings = (() => {
+function load() {
+try {
+const raw = localStorage.getItem(CONFIG.storageKey);
+const parsed = raw ? JSON.parse(raw) : {};
+const s = Object.assign({}, CONFIG.defaults, parsed);
+if (s.digit6Finger !== 'LI' && s.digit6Finger !== 'RI') s.digit6Finger = 'RI';
+return s;
+} catch (_) { return Object.assign({}, CONFIG.defaults); }
+}
+function save(s) {
+try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(s)); return true; }
+catch (_) { return false; }
+}
+return { load, save };
+})();
+// ===== MODULE: layout =====
+// Public API:
+// layout.FINGERS FingerId -> {name, type, hand}
+// layout.ROWS key geometry (US QWERTY), spacers marked {spacer:true}
+// layout.keyByCode(code) -> key | undefined
+// layout.allKeys() -> key[]
+// layout.fingerFor(code, digit6)-> FingerId | null
+// layout.keyForChar(ch, digit6) -> {code, shift, shiftCode, finger} | null
+// layout.shiftName(code) -> 'Left Shift' | 'Right Shift'
+const layout = (() => {
+const FINGERS = Object.freeze({
+LP: { name: 'Left pinky', type: 'pinky', hand: 'L' },
+LR: { name: 'Left ring', type: 'ring', hand: 'L' },
+LM: { name: 'Left middle', type: 'middle', hand: 'L' },
+LI: { name: 'Left index', type: 'index', hand: 'L' },
+RI: { name: 'Right index', type: 'index', hand: 'R' },
+RM: { name: 'Right middle', type: 'middle', hand: 'R' },
+RR: { name: 'Right ring', type: 'ring', hand: 'R' },
+RP: { name: 'Right pinky', type: 'pinky', hand: 'R' },
+TH: { name: 'Thumb', type: 'thumb', hand: null }
+});
+// K(code, base, shift, finger, width, label)
+const K = (code, base, shift, finger, w = 1, label = null) => ({ code, base, shift, finger, w, label });
+const L = (ch, finger) => K('Key' + ch.toUpperCase(), ch, ch.toUpperCase(), finger);
+const ROWS = [
+[K('Backquote','`','~','LP'), K('Digit1','1','!','LP'), K('Digit2','2','@','LR'), K('Digit3','3','#','LM'),
+K('Digit4','4','$','LI'), K('Digit5','5','%','LI'), K('Digit6','6','^','RI'), K('Digit7','7','&','RI'),
+K('Digit8','8','*','RM'), K('Digit9','9','(','RR'), K('Digit0','0',')','RP'), K('Minus','-','_','RP'),
+K('Equal','=','+','RP'), K('Backspace',null,null,'RP',2,'⌫ Backspace')],
+[K('Tab',null,null,'LP',1.5,'Tab ⇥'), L('q','LP'), L('w','LR'), L('e','LM'), L('r','LI'), L('t','LI'),
+L('y','RI'), L('u','RI'), L('i','RM'), L('o','RR'), L('p','RP'),
+K('BracketLeft','[','{','RP'), K('BracketRight',']','}','RP'), K('Backslash','\\','|','RP',1.5)],
+[K('CapsLock',null,null,'LP',1.75,'Caps'), L('a','LP'), L('s','LR'), L('d','LM'), L('f','LI'), L('g','LI'),
+L('h','RI'), L('j','RI'), L('k','RM'), L('l','RR'),
+K('Semicolon',';',':','RP'), K('Quote',"'",'"','RP'), K('Enter',null,null,'RP',2.25,'Enter ⏎')],
+[K('ShiftLeft',null,null,'LP',2.25,'⇧ Shift'), L('z','LP'), L('x','LR'), L('c','LM'), L('v','LI'), L('b','LI'),
+L('n','RI'), L('m','RI'), K('Comma',',','<','RM'), K('Period','.','>','RR'), K('Slash','/','?','RP'),
+K('ShiftRight',null,null,'RP',2.75,'Shift ⇧')],
+[{ spacer: true, w: 4.25 }, K('Space',' ',null,'TH',6.25,'Space')]
+];
+const BY_CODE = new Map();
+const CHAR_MAP = new Map();
+for (const row of ROWS) for (const k of row) {
+if (k.spacer) continue;
+BY_CODE.set(k.code, k);
+if (k.base != null) CHAR_MAP.set(k.base, { code: k.code, shift: false });
+if (k.shift != null) CHAR_MAP.set(k.shift, { code: k.code, shift: true });
+}
+function keyByCode(code) { return BY_CODE.get(code); }
+function allKeys() { return [...BY_CODE.values()]; }
+function fingerFor(code, digit6 = 'RI') {
+if (code === 'Digit6') return digit6 === 'LI' ? 'LI' : 'RI';
+const k = BY_CODE.get(code);
+return k ? k.finger : null;
+}
+function keyForChar(ch, digit6 = 'RI') {
+const m = CHAR_MAP.get(ch);
+if (!m) return null;
+const finger = fingerFor(m.code, digit6);
+const hand = FINGERS[finger].hand;
+// Opposite-hand Shift technique (§3.7)
+const shiftCode = m.shift ? (hand === 'L' ? 'ShiftRight' : 'ShiftLeft') : null;
+return { code: m.code, shift: m.shift, shiftCode, finger };
+}
+function shiftName(code) { return code === 'ShiftLeft' ? 'Left Shift' : 'Right Shift'; }
+return { FINGERS, ROWS, keyByCode, allKeys, fingerFor, keyForChar, shiftName };
+})();
+// ===== MODULE: input =====
+// Public API:
+// input.normalize(e, heldSet, now) -> NormalizedKey (pure; used by attach() and self-tests)
+// { kind: 'char'|'backspace'|'enter'|'escape'|'tab'|'modifier'|'dead'|'compose'|'other',
+// code, key, char, repeat, shiftSide: 'left'|'right'|'both'|null, caps, mods, t }
+// input.attach() installs the ONE document keydown/keyup listener (§7.3)
+// input.on(fn) subscribe: fn({type:'down', ev}) | fn({type:'up', code, key, caps}) | fn({type:'reset', reason})
+const input = (() => {
+const held = new Set();
+const subs = [];
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph', 'Fn', 'OS']);
+const PREVENT = new Set(['Space', 'Quote', 'Slash', 'Backspace', 'Tab']);
+function normalize(e, heldSet, now) {
+const mods = { ctrl: !!e.ctrlKey, meta: !!e.metaKey, alt: !!e.altKey, shift: !!e.shiftKey };
+const caps = typeof e.getModifierState === 'function' ? e.getModifierState('CapsLock') : false;
+let kind;
+if (e.isComposing || e.key === 'Process' || e.keyCode === 229) kind = 'compose';
+else if (e.key === 'Dead') kind = 'dead';
+else if (MODIFIERS.has(e.key)) kind = 'modifier';
+else if (e.key === 'Backspace') kind = 'backspace';
+else if (e.key === 'Enter') kind = 'enter';
+else if (e.key === 'Escape') kind = 'escape';
+else if (e.key === 'Tab') kind = 'tab';
+else if (typeof e.key === 'string' && e.key.length === 1 && !mods.ctrl && !mods.meta && !mods.alt) kind = 'char';
+else kind = 'other';
+const hl = heldSet.has('ShiftLeft'), hr = heldSet.has('ShiftRight');
+const shiftSide = hl && hr ? 'both' : hl ? 'left' : hr ? 'right' : null;
+return { kind, code: e.code || '', key: e.key, char: kind === 'char' ? e.key : null,
+repeat: !!e.repeat, shiftSide, caps, mods, t: now };
+}
+function emit(msg) { for (const fn of subs) fn(msg); }
+function isFormControl(el) { return !!el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagName); }
+function reset(reason) { held.clear(); emit({ type: 'reset', reason }); }
+function attach() {
+document.addEventListener('keydown', e => {
+const inControl = isFormControl(e.target);
+if (!inControl && PREVENT.has(e.code)) e.preventDefault();
+const ev = normalize(e, held, performance.now()); // Shift side read BEFORE adding this key
+ev.inControl = inControl;
+if (ev.kind !== 'compose' && e.code) held.add(e.code);
+emit({ type: 'down', ev });
+});
+document.addEventListener('keyup', e => {
+held.delete(e.code);
+const caps = typeof e.getModifierState === 'function' ? e.getModifierState('CapsLock') : undefined;
+emit({ type: 'up', code: e.code, key: e.key, caps });
+// macOS: while Cmd is held, other keys' keyup never fires. Clear everything on Meta release.
+if (e.key === 'Meta') reset('meta');
+});
+window.addEventListener('blur', () => reset('blur'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) reset('blur'); });
+}
+function on(fn) { subs.push(fn); }
+return { normalize, attach, on };
+})();
+// ===== MODULE: typingEngine =====
+// Public API:
+// typingEngine.create(text, {mode:'practice', digit6, assistance, keyboardVisible}) -> engine
+// engine.handle(NormalizedKey) -> {type:'correct'|'done'|'error'|'ignored', ...}
+// engine.state() -> {text, chars, pos, done, errorPositions:Set, typedAt:Map}
+// engine.expectedInfo() -> {char, code, shift, shiftCode, finger} | null
+// engine.summary() -> {length, firstTryCorrect, firstTryErrors, techniqueNotes, keystrokes, rawMs}
+// engine.events() -> KeystrokeEvent[] (§8, plus pos)
+// engine.setOptions({digit6})
+// Practice mode = block-and-show (D2): a wrong key is NOT inserted; the position is marked as a
+// first-try error (it stays an error even after correction); the correct key must be pressed.
+// Flow mode arrives in M9.
+const typingEngine = (() => {
+const NONE = { code: null, shift: false, shiftCode: null, finger: null };
+function create(text, options = {}) {
+const opts = Object.assign({ mode: 'practice', digit6: 'RI', assistance: 1, keyboardVisible: true }, options);
+if (opts.mode !== 'practice') throw new Error('Only Practice mode exists so far (Flow arrives in M9)');
+const chars = [...String(text)];
+if (!chars.length) throw new Error('Empty exercise');
+let pos = 0, done = false, startT = null, lastT = null;
+const errorPositions = new Set();
+const typedAt = new Map();
+const events = [];
+const notes = [];
+const IGN = reason => ({ type: 'ignored', reason });
+function handle(ev) {
+if (done) return IGN('done');
+if (!ev || ev.repeat) return IGN('repeat');
+if (ev.kind === 'backspace') return IGN('backspace');
+if (ev.kind !== 'char' || typeof ev.char !== 'string') return IGN(ev.kind || 'unknown');
+const t = typeof ev.t === 'number' ? ev.t : performance.now();
+if (startT === null) { startT = t; lastT = t; }
+const dtMs = Math.max(0, t - lastT);
+lastT = t;
+const i = pos, expected = chars[i];
+const exp = layout.keyForChar(expected, opts.digit6) || NONE;
+const ok = ev.char === expected;
+const firstTry = ok && !errorPositions.has(i);
+events.push({ expected, typed: ev.char, code: ev.code || '', firstTry, dtMs, finger: exp.finger,
+assistance: opts.assistance, keyboardVisible: opts.keyboardVisible, t, pos: i });
+if (!ok) {
+errorPositions.add(i);
+typedAt.set(i, ev.char);
+return { type: 'error', pos: i, expected, typed: ev.char, code: ev.code, expectedCode: exp.code };
+}
+// Wrong-side Shift = technique note, never an accuracy error (§3.7)
+let note = null;
+if (exp.shift && (ev.shiftSide === 'left' || ev.shiftSide === 'right')) {
+const want = exp.shiftCode === 'ShiftLeft' ? 'left' : 'right';
+if (ev.shiftSide !== want) { note = { pos: i, expected, used: ev.shiftSide, want: exp.shiftCode }; notes.push(note); }
+}
+pos++;
+const wordDone = expected !== ' ' && (pos === chars.length || chars[pos] === ' ');
+if (pos === chars.length) done = true;
+return { type: done ? 'done' : 'correct', pos: i, expected, code: ev.code, firstTry, note, wordDone,
+summary: done ? summary() : null };
+}
+function summary() {
+return { length: chars.length, firstTryCorrect: chars.length - errorPositions.size,
+firstTryErrors: errorPositions.size, techniqueNotes: notes.length, keystrokes: events.length,
+rawMs: startT === null ? 0 : lastT - startT };
+}
+function state() {
+return { text: String(text), chars, pos, done, errorPositions: new Set(errorPositions), typedAt: new Map(typedAt) };
+}
+function expectedInfo() {
+if (done) return null;
+const ch = chars[pos];
+return Object.assign({ char: ch }, layout.keyForChar(ch, opts.digit6) || NONE);
+}
+function setOptions(o) { if (o && (o.digit6 === 'LI' || o.digit6 === 'RI')) opts.digit6 = o.digit6; }
+return { handle, state, expectedInfo, summary, events: () => events.slice(), setOptions, mode: opts.mode };
+}
+return { create };
+})();
+// ===== MODULE: metrics =====
+// Pure functions, no DOM, following the handoff §2 definitions. Public API:
+// metrics.accuracy(events) -> 0..1 | null first-try accuracy over distinct positions attempted
+// metrics.errorPositions(events) -> Set<pos> positions whose FIRST attempt was wrong
+// metrics.activeMs(dts[], capMs?) -> ms each gap capped (default 2.0 s)
+// metrics.grossWpm(chars, activeMs) -> (chars / 5) / active minutes
+// metrics.netWpm(gross, uncorrected, ms) -> gross - uncorrected / active minutes, never below 0
+// metrics.consistency(gaps[], capMs?) -> clamp(1 - CV, 0, 1) | null (too few gaps)
+// metrics.cleanWords(chars[], errorSet) -> {clean, total}
+// metrics.lineResult(chars[], events[], completedChars, uncorrected = 0) ->
+// {accuracy, positions, firstTryCorrect, grossWpm, netWpm, consistency, activeMs, rawMs, cleanWords, totalWords}
+const metrics = (() => {
+const M = CONFIG.metrics;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const capGap = (d, cap) => Math.min(Math.max(0, Number(d) || 0), cap);
+function firstAttempts(events) {
+const first = new Map();
+for (const e of events) if (typeof e.pos === 'number' && !first.has(e.pos)) first.set(e.pos, e.typed === e.expected);
+return first;
+}
+function accuracy(events) {
+const first = firstAttempts(events);
+if (!first.size) return null;
+let ok = 0; for (const v of first.values()) if (v) ok++;
+return ok / first.size;
+}
+function errorPositions(events) {
+const out = new Set();
+for (const [p, ok] of firstAttempts(events)) if (!ok) out.add(p);
+return out;
+}
+function activeMs(dts, cap = M.gapCapMs) { return dts.reduce((a, d) => a + capGap(d, cap), 0); }
+function grossWpm(chars, ms) { return ms > 0 ? (chars / 5) / (ms / 60000) : 0; }
+function netWpm(gross, uncorrected, ms) { return ms > 0 ? Math.max(0, gross - uncorrected / (ms / 60000)) : 0; }
+function consistency(gaps, cap = M.gapCapMs) {
+const g = gaps.map(d => capGap(d, cap));
+if (g.length < M.minGapsForConsistency) return null;
+const mean = g.reduce((a, b) => a + b, 0) / g.length;
+if (mean <= 0) return null;
+const sd = Math.sqrt(g.reduce((a, b) => a + (b - mean) ** 2, 0) / g.length);
+return clamp(1 - sd / mean, 0, 1);
+}
+function cleanWords(chars, errSet) {
+let clean = 0, total = 0, inWord = false, bad = false;
+for (let i = 0; i <= chars.length; i++) {
+const sp = i === chars.length || chars[i] === ' ';
+if (sp) { if (inWord) { total++; if (!bad) clean++; } inWord = false; bad = false; }
+else { inWord = true; if (errSet.has(i)) bad = true; }
+}
+return { clean, total };
+}
+function lineResult(chars, events, completed, uncorrected = 0) {
+const ms = activeMs(events.map(e => e.dtMs));
+const gross = grossWpm(completed, ms);
+const first = firstAttempts(events);
+let ftc = 0; for (const v of first.values()) if (v) ftc++;
+const cw = cleanWords(chars, errorPositions(events));
+return {
+accuracy: first.size ? ftc / first.size : null, positions: first.size, firstTryCorrect: ftc,
+grossWpm: gross, netWpm: netWpm(gross, uncorrected, ms),
+consistency: consistency(events.slice(1).map(e => e.dtMs)), // first keystroke has no gap
+activeMs: ms, rawMs: events.length ? events[events.length - 1].t - events[0].t : 0,
+cleanWords: cw.clean, totalWords: cw.total
+};
+}
+return { accuracy, errorPositions, activeMs, grossWpm, netWpm, consistency, cleanWords, lineResult };
+})();
+// ===== MODULE: keyboardView =====
+// Public API: keyboardView.render(container, digit6), .press(code) -> bool, .release(code), .releaseAll(),
+// .flash(code, 'ok'|'bad') -> bool, .setNext(codes[])
+const keyboardView = (() => {
+const els = new Map(), downAt = new Map(), timers = new Map(), flashTimers = new Map();
+let nextCodes = [];
+function capHtml(k) {
+if (k.label) return { html: k.label, small: true };
+if (/^Key[A-Z]$/.test(k.code)) return { html: k.shift, small: false };
+return { html: `<span class="sh">${util.esc(k.shift)}</span>${util.esc(k.base)}`, small: false };
+}
+function render(container, digit6) {
+container.innerHTML = '';
+els.clear();
+for (const row of layout.ROWS) {
+const r = document.createElement('div');
+r.className = 'row';
+for (const k of row) {
+const d = document.createElement('div');
+d.style.setProperty('--w', k.w);
+if (k.spacer) { d.className = 'kspacer'; r.appendChild(d); continue; }
+const f = layout.fingerFor(k.code, digit6);
+const cap = capHtml(k);
+d.className = `key t-${layout.FINGERS[f].type}${cap.small ? ' small' : ''}`;
+d.dataset.code = k.code;
+d.innerHTML = cap.html + `<span class="fl">${f}</span><span class="mark"></span>` +
+((k.code === 'KeyF' || k.code === 'KeyJ') ? '<span class="bump"></span>' : '');
+r.appendChild(d);
+els.set(k.code, d);
+}
+container.appendChild(r);
+}
+setNext(nextCodes); // keep the next-key marker after a re-render
+}
+function press(code) {
+const el = els.get(code);
+if (!el) return false;
+clearTimeout(timers.get(code));
+el.classList.add('down');
+downAt.set(code, performance.now());
+return true;
+}
+function release(code) {
+const el = els.get(code);
+if (!el) return;
+const left = CONFIG.minPressVisibleMs - (performance.now() - (downAt.get(code) || 0));
+clearTimeout(timers.get(code));
+if (left > 0) timers.set(code, setTimeout(() => el.classList.remove('down'), left));
+else el.classList.remove('down');
+}
+function releaseAll() { for (const code of els.keys()) release(code); }
+function flash(code, kind) {
+const el = els.get(code);
+if (!el) return false;
+clearTimeout(flashTimers.get(code));
+el.classList.remove('ok', 'bad');
+void el.offsetWidth; // restart the animation on repeated hits
+el.classList.add(kind);
+flashTimers.set(code, setTimeout(() => el.classList.remove(kind), CONFIG.flashMs));
+return true;
+}
+function setNext(codes) {
+for (const c of nextCodes) { const el = els.get(c); if (el) el.classList.remove('next'); }
+nextCodes = (codes || []).filter(Boolean);
+for (const c of nextCodes) { const el = els.get(c); if (el) el.classList.add('next'); }
+}
+return { render, press, release, releaseAll, flash, setNext };
+})();
+// ===== MODULE: handsView =====
+// Public API:
+// handsView.PARTS ['LP','LR','LM','LI','THL','THR','RI','RM','RR','RP']
+// handsView.targetsFor(fingerId) -> part ids (TH -> both thumbs)
+// handsView.render(leftEl, rightEl)
+// handsView.setActive(finger, shiftFinger) solid outline + ▼ for the key finger, dashed + ▼ for the Shift finger
+// Assistance Level 1 (always for now): the finger for every key is highlighted. Levels 2/3 arrive in M9.
+const handsView = (() => {
+const W = 130, H = 150;
+// Left-hand geometry in viewBox units; the right hand is mirrored.
+const LEFT = [
+{ part: 'LP', x: 8, y: 52, w: 19, h: 50 },
+{ part: 'LR', x: 30, y: 30, w: 20, h: 72 },
+{ part: 'LM', x: 53, y: 20, w: 20, h: 82 },
+{ part: 'LI', x: 76, y: 30, w: 20, h: 72 }
+];
+const PALM = { x: 6, y: 84, w: 92, h: 54 };
+const THUMB = { bx: 90, by: 136, w: 19, h: 46, angle: 50 };
+const MIRROR = { LP: 'RP', LR: 'RR', LM: 'RM', LI: 'RI' };
+const PARTS = Object.freeze(['LP', 'LR', 'LM', 'LI', 'THL', 'THR', 'RI', 'RM', 'RR', 'RP']);
+const els = new Map();
+let cur = { finger: null, shift: null };
+function targetsFor(f) {
+if (!f) return [];
+if (f === 'TH') return ['THL', 'THR'];
+return PARTS.includes(f) ? [f] : [];
+}
+function tint(part) {
+const type = part.startsWith('TH') ? 'thumb' : layout.FINGERS[part].type;
+return `fill:var(--f-${type})`;
+}
+function handSvg(side) {
+const mx = (x, w) => side === 'L' ? x : W - x - w;
+let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+for (const f of LEFT) {
+const part = side === 'L' ? f.part : MIRROR[f.part];
+const x = mx(f.x, f.w), cx = x + f.w / 2;
+s += `<g class="fg" data-part="${part}">` +
+`<path class="mk" d="M${cx - 6} ${f.y - 13} h12 l-6 9z"/>` +
+`<rect class="shape" style="${tint(part)}" x="${x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="${f.w / 2}"/>` +
+`<text x="${cx}" y="${f.y + 15}">${part}</text></g>`;
+}
+const px = mx(PALM.x, PALM.w);
+s += `<rect class="palm" x="${px}" y="${PALM.y}" width="${PALM.w}" height="${PALM.h}" rx="20"/>`;
+s += `<text class="palm-label" x="${px + PALM.w / 2}" y="${PALM.y + PALM.h / 2 + 8}">${side === 'L' ? 'LEFT' : 'RIGHT'}</text>`;
+const part = side === 'L' ? 'THL' : 'THR';
+const bx = side === 'L' ? THUMB.bx : W - THUMB.bx;
+const a = side === 'L' ? THUMB.angle : -THUMB.angle;
+const rad = a * Math.PI / 180, r = THUMB.h - 13;
+const tx = bx + Math.sin(rad) * r, ty = THUMB.by - Math.cos(rad) * r + 3;
+s += `<g class="fg" data-part="${part}">` +
+`<rect class="shape" style="${tint(part)}" x="${bx - THUMB.w / 2}" y="${THUMB.by - THUMB.h}" width="${THUMB.w}" height="${THUMB.h}" rx="${THUMB.w / 2}" transform="rotate(${a} ${bx} ${THUMB.by})"/>` +
+`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}">TH</text></g>`;
+return s + '</svg>';
+}
+function render(leftEl, rightEl) {
+els.clear();
+leftEl.innerHTML = handSvg('L');
+rightEl.innerHTML = handSvg('R');
+for (const root of [leftEl, rightEl])
+for (const g of root.querySelectorAll('[data-part]')) els.set(g.dataset.part, g);
+setActive(cur.finger, cur.shift);
+}
+function setActive(finger, shiftFinger) {
+for (const g of els.values()) g.classList.remove('on', 'shift');
+cur = { finger: finger || null, shift: shiftFinger || null };
+for (const p of targetsFor(cur.shift)) { const g = els.get(p); if (g) g.classList.add('shift'); }
+for (const p of targetsFor(cur.finger)) { const g = els.get(p); if (g) { g.classList.remove('shift'); g.classList.add('on'); } }
+}
+return { PARTS, targetsFor, render, setActive };
+})();
+// ===== MODULE: promptView =====
+// Public API: promptView.render(container, text), .update(engineState), .glowWord(charIndex)
+const promptView = (() => {
+let chEls = [], wordEls = [], wordOf = [], chars = [];
+function render(container, text) {
+container.innerHTML = '';
+chars = [...text]; chEls = []; wordEls = []; wordOf = [];
+let w = null;
+chars.forEach(ch => {
+if (!w) { w = document.createElement('span'); w.className = 'w'; container.appendChild(w); wordEls.push(w); }
+const c = document.createElement('span');
+c.className = 'ch' + (ch === ' ' ? ' sp' : '');
+w.appendChild(c);
+chEls.push(c);
+wordOf.push(wordEls.length - 1);
+if (ch === ' ') w = null; // the space belongs to the word before it
+});
+container.setAttribute('aria-label', 'Exercise text: ' + text);
+}
+function update(st) {
+for (let i = 0; i < chEls.length; i++) {
+const el = chEls[i], ch = chars[i];
+const isCur = i === st.pos && !st.done;
+const err = isCur && st.errorPositions.has(i);
+el.className = 'ch' + (ch === ' ' ? ' sp' : '') +
+(i < st.pos ? ' done' : '') + (i < st.pos && st.errorPositions.has(i) ? ' fixed' : '') +
+(isCur ? ' cur' : '') + (err ? ' err' : '');
+el.textContent = ch === ' ' ? (isCur ? '␣' : '\u00A0') : ch;
+if (err) {
+const typed = st.typedAt.get(i);
+const lbl = document.createElement('span');
+lbl.className = 'lbl';
+lbl.textContent = 'typed: ' + (typed === ' ' ? '␣' : typed);
+el.appendChild(lbl);
+}
+}
+}
+function glowWord(i) {
+const w = wordEls[wordOf[i]];
+if (!w) return;
+w.classList.remove('glow');
+void w.offsetWidth;
+w.classList.add('glow');
+}
+return { render, update, glowWord };
+})();
+// ===== MODULE: hudView =====
+// Public API: hudView.update({accuracy, wpm, streak, best, pos, len, legLine, legLength}), hudView.pct(x)
+// Accuracy is floored (never rounded up), so a line with an error can never show 100%.
+const hudView = (() => {
+const $ = id => document.getElementById(id);
+const pct = x => x == null ? '—' : Math.floor(x * 100 + 1e-9) + '%';
+function update(h) {
+$('hudAcc').textContent = pct(h.accuracy);
+$('hudWpm').textContent = h.wpm == null ? '—' : String(Math.round(h.wpm));
+$('hudStreak').textContent = String(h.streak);
+$('hudBest').textContent = h.best > 0 ? ` best ${h.best}` : '';
+$('hudBar').style.width = (h.len ? 100 * h.pos / h.len : 0) + '%';
+$('hudLine').textContent = `${h.pos}/${h.len}`;
+$('hudLegDots').textContent = Array.from({ length: h.legLength }, (_, i) => i < h.legLine ? '●' : '○').join('');
+$('hudLeg').textContent = `${h.legLine}/${h.legLength}`;
+}
+return { update, pct };
+})();
+// ===== MODULE: selfTest =====
+// Public API: selfTest.run() -> [{name, pass, detail}]
+// The expected table is copied independently from handoff §3.7, so this is not tautological.
+const selfTest = (() => {
+const SPEC_37 = {
+LP: ['Backquote','Digit1','KeyQ','KeyA','KeyZ','Tab','CapsLock','ShiftLeft'],
+LR: ['Digit2','KeyW','KeyS','KeyX'],
+LM: ['Digit3','KeyE','KeyD','KeyC'],
+LI: ['Digit4','Digit5','KeyR','KeyF','KeyV','KeyT','KeyG','KeyB'],
+RI: ['Digit6','Digit7','KeyY','KeyH','KeyN','KeyU','KeyJ','KeyM'],
+RM: ['Digit8','KeyI','KeyK','Comma'],
+RR: ['Digit9','KeyO','KeyL','Period'],
+RP: ['Digit0','Minus','Equal','KeyP','BracketLeft','BracketRight','Backslash','Semicolon','Quote','Slash','Enter','Backspace','ShiftRight'],
+TH: ['Space']
+};
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+// Engine test helpers: synthetic normalized keys, 100 ms apart
+const EV = (ch, t) => ({ kind: 'char', char: ch, key: ch, code: (layout.keyForChar(ch) || {}).code || '',
+repeat: false, shiftSide: null, t });
+function drive(text, keys) {
+const eng = typingEngine.create(text);
+let T = 1000;
+const res = keys.map(k => eng.handle(typeof k === 'string' ? EV(k, T += 100) : Object.assign(EV(k.char || '', T += 100), k)));
+return { eng, res };
+}
+function run() {
+const out = [];
+const t = (name, fn) => {
+try { const r = fn(); out.push({ name, pass: r === true, detail: r === true ? '' : String(r) }); }
+catch (e) { out.push({ name, pass: false, detail: 'threw: ' + e.message }); }
+};
+// ---- layout (M1) ----
+t('Finger map matches §3.7 for every listed key', () => {
+const bad = [];
+for (const [f, codes] of Object.entries(SPEC_37))
+for (const c of codes) { const got = layout.fingerFor(c, 'RI'); if (got !== f) bad.push(`${c}: expected ${f}, got ${got}`); }
+return bad.length ? bad.join('; ') : true;
+});
+t('No keys on the keyboard missing from §3.7 (54 keys)', () => {
+const listed = new Set(Object.values(SPEC_37).flat());
+const extra = layout.allKeys().map(k => k.code).filter(c => !listed.has(c));
+const n = layout.allKeys().length;
+return extra.length ? 'unlisted: ' + extra.join(', ') : (n === 54 ? true : `expected 54 keys, found ${n}`);
+});
+t('Rows 1–4 are each 15 units wide', () => {
+const w = layout.ROWS.slice(0, 4).map(r => r.reduce((a, k) => a + k.w, 0));
+return w.every(x => Math.abs(x - 15) < 1e-9) ? true : 'widths: ' + w.join(', ');
+});
+t('Digit 6 configurable: LI when set to LI', () => layout.fingerFor('Digit6', 'LI') === 'LI' || 'got ' + layout.fingerFor('Digit6', 'LI'));
+t("'A' → KeyA + Right Shift (opposite hand)", () => {
+const r = layout.keyForChar('A'); return (r.code === 'KeyA' && r.shift && r.shiftCode === 'ShiftRight') || JSON.stringify(r);
+});
+t("'p' → KeyP, no Shift, RP", () => {
+const r = layout.keyForChar('p'); return (r.code === 'KeyP' && !r.shift && r.shiftCode === null && r.finger === 'RP') || JSON.stringify(r);
+});
+t("'?' → Slash + Left Shift", () => {
+const r = layout.keyForChar('?'); return (r.code === 'Slash' && r.shiftCode === 'ShiftLeft') || JSON.stringify(r);
+});
+t("' ' → Space, thumb", () => {
+const r = layout.keyForChar(' '); return (r.code === 'Space' && r.finger === 'TH' && !r.shift) || JSON.stringify(r);
+});
+t("'^' Shift side follows the digit-6 setting", () => {
+const a = layout.keyForChar('^', 'RI').shiftCode, b = layout.keyForChar('^', 'LI').shiftCode;
+return (a === 'ShiftLeft' && b === 'ShiftRight') || `RI→${a}, LI→${b}`;
+});
+t('All 95 printable US-ASCII chars (incl. space) resolve to a key', () => {
+const miss = [];
+for (let c = 32; c <= 126; c++) { const ch = String.fromCharCode(c); if (!layout.keyForChar(ch)) miss.push(JSON.stringify(ch)); }
+return miss.length ? 'missing: ' + miss.join(' ') : true;
+});
+// ---- input (M2) ----
+t('input: printable key → char; auto-repeat flag kept', () => {
+const a = input.normalize({ key: 'f', code: 'KeyF' }, new Set(), 1);
+const b = input.normalize({ key: 'f', code: 'KeyF', repeat: true }, new Set(), 2);
+return (a.kind === 'char' && a.char === 'f' && !a.repeat && b.repeat === true) || JSON.stringify([a.kind, a.char, b.repeat]);
+});
+t('input: dead key, IME, Ctrl/Cmd/Alt combos and modifiers are not typing', () => {
+const H = new Set(), N = e => input.normalize(e, H, 0).kind;
+const k = [N({ key: 'Dead', code: 'Quote' }), N({ key: 'a', code: 'KeyA', isComposing: true }),
+N({ key: 'c', code: 'KeyC', ctrlKey: true }), N({ key: 'v', code: 'KeyV', metaKey: true }),
+N({ key: 'å', code: 'KeyA', altKey: true }), N({ key: 'Shift', code: 'ShiftLeft' })].join();
+return k === 'dead,compose,other,other,other,modifier' || k;
+});
+t('input: Shift side read from held keys', () => {
+const S = h => input.normalize({ key: 'S', code: 'KeyS', shiftKey: true }, new Set(h), 0).shiftSide;
+const r = [S(['ShiftRight']), S(['ShiftLeft']), S(['ShiftLeft', 'ShiftRight']), S([])].join();
+return r === 'right,left,both,' || r;
+});
+// ---- typingEngine, Practice mode (M2) ----
+t('engine: correct keys complete the exercise with no errors', () => {
+const { res } = drive('fj f', ['f', 'j', ' ', 'f']);
+const last = res[3];
+return (res.slice(0, 3).every(r => r.type === 'correct') && last.type === 'done' &&
+last.summary.firstTryErrors === 0 && last.summary.length === 4) || JSON.stringify(res.map(r => r.type));
+});
+t('engine (block-and-show): wrong key does not advance, marks the error and records what was typed', () => {
+const { eng, res } = drive('fj', ['d']);
+const st = eng.state();
+return (res[0].type === 'error' && st.pos === 0 && st.errorPositions.has(0) && st.typedAt.get(0) === 'd') || JSON.stringify({ r: res[0], pos: st.pos });
+});
+t('engine (first-try rule): a corrected error still counts against accuracy', () => {
+const { eng, res } = drive('ab', ['x', 'a', 'b']);
+const s = res[2].summary, ft = eng.events().map(e => e.firstTry).join();
+return (s.firstTryErrors === 1 && s.firstTryCorrect === 1 && ft === 'false,false,true') || JSON.stringify({ s, ft });
+});
+t('engine: Backspace and auto-repeat are ignored in Practice', () => {
+const { eng, res } = drive('ab', [{ kind: 'backspace', char: null, key: 'Backspace', code: 'Backspace' },
+{ char: 'a', key: 'a', code: 'KeyA', repeat: true }]);
+return (res.every(r => r.type === 'ignored') && eng.state().pos === 0 && eng.events().length === 0) || JSON.stringify(res);
+});
+t('engine: wrong-side Shift is a technique note, not an error', () => {
+const a = drive('A', [{ char: 'A', key: 'A', code: 'KeyA', shiftSide: 'left' }]).res[0];
+const b = drive('A', [{ char: 'A', key: 'A', code: 'KeyA', shiftSide: 'right' }]).res[0];
+return (a.type === 'done' && a.note && a.summary.firstTryErrors === 0 && b.note === null) || JSON.stringify({ a, b });
+});
+t('engine: wrong case is an error (s typed for S)', () => {
+const r = drive('S', ['s']).res[0];
+return r.type === 'error' || JSON.stringify(r);
+});
+t('engine: word-complete flags fire on the last letter of each word', () => {
+const f = drive('ab c', ['a', 'b', ' ', 'c']).res.map(r => r.wordDone).join();
+return f === 'false,true,false,true' || f;
+});
+t('engine: keys after the end are ignored; first keystroke dt = 0', () => {
+const { eng, res } = drive('a', ['a', 'b']);
+const ev = eng.events();
+return (res[1].type === 'ignored' && ev.length === 1 && ev[0].dtMs === 0) || JSON.stringify({ res, ev });
+});
+t('engine: Flow mode is refused until M9 (no fake mode)', () => {
+try { typingEngine.create('a', { mode: 'flow' }); return 'Flow mode was accepted'; }
+catch (_) { return true; }
+});
+t('Demo exercises only use characters on the layout', () => {
+const miss = CONFIG.demoExercises.flatMap(x => [...x]).filter(ch => !layout.keyForChar(ch));
+return miss.length ? 'missing: ' + miss.join(' ') : true;
+});
+// ---- metrics (M3) ----
+t('metrics: first-try accuracy — one corrected error in 4 characters = 75% (matches engine)', () => {
+const { eng } = drive('abcd', ['x', 'a', 'b', 'c', 'd']);
+const acc = metrics.accuracy(eng.events()), s = eng.summary();
+return (near(acc, 0.75) && near(acc, s.firstTryCorrect / s.length)) || `acc=${acc}`;
+});
+t('metrics: active time caps each gap at 2.0 s (0,100,5000,200 → 2300 ms)', () => {
+const a = metrics.activeMs([0, 100, 5000, 200]);
+return a === 2300 || `got ${a}`;
+});
+t('metrics: gross WPM = (chars ÷ 5) ÷ active minutes; 0 when no time', () => {
+const a = metrics.grossWpm(50, 60000), b = metrics.grossWpm(5, 0);
+return (near(a, 10) && b === 0) || `got ${a}, ${b}`;
+});
+t('metrics: net WPM subtracts uncorrected errors per minute, never below 0', () => {
+const a = metrics.netWpm(30, 2, 60000), b = metrics.netWpm(1, 10, 60000);
+return (near(a, 28) && b === 0) || `got ${a}, ${b}`;
+});
+t('metrics: consistency = clamp(1 − CV): steady 1, (100,300) 0.5, erratic 0', () => {
+const a = metrics.consistency([100, 100, 100]), b = metrics.consistency([100, 300]), c = metrics.consistency([0, 0, 3000]);
+return (near(a, 1) && near(b, 0.5) && c === 0) || `got ${a}, ${b}, ${c}`;
+});
+t('metrics: consistency is "—" (null) with fewer than 2 gaps', () => {
+const a = metrics.consistency([120]), b = metrics.consistency([]);
+return (a === null && b === null) || `got ${a}, ${b}`;
+});
+t('metrics: clean words — an error in "cd" leaves 2 of 3 clean', () => {
+const r = metrics.cleanWords([...'ab cd ef'], new Set([3]));
+return (r.clean === 2 && r.total === 3) || JSON.stringify(r);
+});
+t('metrics: full line "fj fj" at 100 ms/key → 150 WPM, 100%, consistency 1, 400 ms active', () => {
+const { eng } = drive('fj fj', ['f', 'j', ' ', 'f', 'j']);
+const st = eng.state(), m = metrics.lineResult(st.chars, eng.events(), st.pos);
+return (near(m.grossWpm, 150) && near(m.netWpm, 150) && m.accuracy === 1 && near(m.consistency, 1) &&
+m.activeMs === 400 && m.rawMs === 400 && m.cleanWords === 2 && m.totalWords === 2) || JSON.stringify(m);
+});
+// ---- handsView (M3) ----
+t('hands: every finger in the layout has a part on the diagram (thumb → both thumbs)', () => {
+const miss = Object.keys(layout.FINGERS).filter(f => {
+const p = handsView.targetsFor(f); return !p.length || p.some(x => !handsView.PARTS.includes(x));
+});
+const th = handsView.targetsFor('TH').length;
+return (!miss.length && th === 2 && handsView.PARTS.length === 10) || `missing: ${miss.join(', ')}; thumbs: ${th}`;
+});
+return out;
+}
+return { run };
+})();
+// ===== MODULE: app =====
+// M3 shell: input -> typingEngine -> (metrics -> hudView) + promptView + keyboardView + handsView.
+// Fixed demo exercises (generator = M5). Results are kept in memory only (persistence = M4).
+const app = (() => {
+const $ = id => document.getElementById(id);
+const esc = util.esc;
+let s = settings.load();
+const warnings = new Map();
+const letterSamples = [];
+let exIndex = 0, engine = null, phase = 'typing', doneAt = 0, overlayOn = false;
+const N = CONFIG.demoExercises.length;
+const session = { results: [], streak: 0, best: 0, legLine: 0, levelRunId: util.uuid(), lineStartedAt: 0 };
+function setWarn(id, text) {
+if (text) warnings.set(id, text); else warnings.delete(id);
+$('warnings').textContent = [...warnings.values()].join(' · ');
+}
+function setHint(html) { $('hint').innerHTML = html || ''; }
+function announce(text) { $('live').textContent = text; }
+function show(ch) { return ch === ' ' ? '␣ Space' : esc(ch); }
+function updateCaps(caps) { if (caps !== undefined) setWarn('caps', caps ? '⚠ Caps Lock is on' : null); }
+function showOverlay(text) {
+overlayOn = true;
+$('focusOverlay').textContent = text;
+$('focusOverlay').hidden = false;
+$('ready').style.visibility = 'hidden';
+keyboardView.releaseAll();
+}
+function hideOverlay() {
+overlayOn = false;
+$('focusOverlay').hidden = true;
+$('ready').style.visibility = 'visible';
+}
+function updateHud() {
+const st = engine.state();
+const m = metrics.lineResult(st.chars, engine.events(), st.pos);
+const showWpm = st.pos >= CONFIG.metrics.liveWpmMinChars;
+hudView.update({ accuracy: m.accuracy, wpm: showWpm ? m.netWpm : null, streak: session.streak, best: session.best,
+pos: st.pos, len: st.chars.length, legLine: session.legLine, legLength: CONFIG.legLength });
+}
+function startExercise(i) {
+if (session.legLine >= CONFIG.legLength) { session.legLine = 0; session.levelRunId = util.uuid(); }
+exIndex = ((i % N) + N) % N;
+const text = CONFIG.demoExercises[exIndex];
+engine = typingEngine.create(text, { mode: 'practice', digit6: s.digit6Finger, assistance: 1, keyboardVisible: true });
+phase = 'typing';
+session.lineStartedAt = 0;
+promptView.render($('promptText'), text);
+$('modeLabel').textContent = `M3 · Practice · demo line ${exIndex + 1}/${N}`;
+setHint('');
+refresh();
+updateHud();
+}
+function refresh() {
+promptView.update(engine.state());
+if (phase !== 'typing') return;
+const nx = engine.expectedInfo();
+if (!nx) return;
+keyboardView.setNext(nx.shiftCode ? [nx.code, nx.shiftCode] : [nx.code]);
+handsView.setActive(nx.finger, nx.shiftCode ? layout.fingerFor(nx.shiftCode, s.digit6Finger) : null);
+const F = nx.finger ? layout.FINGERS[nx.finger] : null;
+$('nextInfo').innerHTML = `Next: <b>${show(nx.char)}</b>` +
+(F ? ` · ${F.name} (${nx.finger})` : '') +
+(nx.shiftCode ? ` + <b>${layout.shiftName(nx.shiftCode)}</b>` : '');
+}
+function errorHint(r, ev) {
+const exp = layout.keyForChar(r.expected, s.digit6Finger);
+let msg = `✕ Expected <b>${show(r.expected)}</b>, you typed <b>${show(r.typed)}</b>.`;
+if (r.typed.toLowerCase() === r.expected.toLowerCase() && r.typed !== r.expected) {
+if (ev.caps) msg += ' Caps Lock is on.';
+else if (exp && exp.shift) msg += ` Hold <b>${layout.shiftName(exp.shiftCode)}</b> for the capital.`;
+else msg += ' Let go of Shift.';
+} else if (exp && exp.finger) {
+msg += ` Use your <b>${layout.FINGERS[exp.finger].name}</b>.`;
+}
+return msg;
+}
+function techniqueHint(note) {
+return `ⓘ Tip: for <b>${esc(note.expected)}</b>, try <b>${layout.shiftName(note.want)}</b> (opposite hand). This doesn't count as a mistake.`;
+}
+function finish(sum) {
+phase = 'done';
+doneAt = performance.now();
+const st = engine.state(), ev = engine.events();
+const m = metrics.lineResult(st.chars, ev, st.pos);
+// ExerciseResult (§8), kept in memory until persistence lands in M4.
+session.results.push({ id: util.uuid(), levelRunId: session.levelRunId, profileId: 'local', mode: 'practice',
+itemIds: [], text: st.text, events: ev, accuracy: m.accuracy, grossWpm: m.grossWpm, netWpm: m.netWpm,
+consistency: m.consistency, activeMs: m.activeMs, rawMs: m.rawMs, startedAt: session.lineStartedAt || Date.now(),
+cleanWords: m.cleanWords });
+session.legLine++;
+promptView.update(st);
+keyboardView.setNext(['Space', 'Enter']);
+handsView.setActive(null, null);
+const pct = hudView.pct;
+const cons = m.consistency == null ? '—' : pct(m.consistency);
+const wpm = Math.round(m.netWpm);
+$('nextInfo').innerHTML = `<span class="result"><span class="big">✓ ${pct(m.accuracy)}</span>accuracy ` +
+`<span class="muted">(${m.firstTryCorrect}/${m.positions} first try)</span> · <b>${wpm}</b> WPM · ` +
+`consistency <b>${cons}</b> · clean words <b>${m.cleanWords}/${m.totalWords}</b> · ` +
+`<span class="muted">${(m.activeMs / 1000).toFixed(1)} s active / ${(m.rawMs / 1000).toFixed(1)} s total</span></span>`;
+const legDone = session.legLine >= CONFIG.legLength;
+const last = exIndex === N - 1;
+const tips = [];
+if (m.positions - m.firstTryCorrect) tips.push('a red dot marks each character that needed a second try');
+if (sum.techniqueNotes) tips.push(`Shift tips: ${sum.techniqueNotes}`);
+setHint((legDone ? `�� <b>Leg complete (${CONFIG.legLength}/${CONFIG.legLength} lines).</b> The leg milestone and between-level screen arrive in M7. ` : '') +
+`Press <b>Space</b> or <b>Enter</b> for ${last ? 'demo line 1 again' : 'the next line'}` +
+(tips.length ? ` <span class="muted">(${tips.join(' · ')})</span>` : '') + '.');
+announce(`Line complete. Accuracy ${pct(m.accuracy).replace('%', ' percent')}. ${wpm} words per minute. ` +
+`Consistency ${cons === '—' ? 'not available' : cons.replace('%', ' percent')}. ${m.cleanWords} of ${m.totalWords} words clean.` +
+(legDone ? ' Leg complete.' : ''));
+updateHud();
+}
+function sampleLayout(ev) {
+if (ev.kind !== 'char' || !/^Key[A-Z]$/.test(ev.code)) return;
+const k = layout.keyByCode(ev.code);
+if (!k) return;
+letterSamples.push(ev.key.toLowerCase() === k.base);
+if (letterSamples.length > CONFIG.layoutMismatchWindow) letterSamples.shift();
+if (letterSamples.filter(x => !x).length >= CONFIG.layoutMismatchThreshold)
+setWarn('layout', "⚠ Your keyboard layout doesn't appear to be US QWERTY");
+}
+function handleDown(ev) {
+if (ev.kind !== 'compose' && !ev.repeat) keyboardView.press(ev.code);
+updateCaps(ev.caps);
+sampleLayout(ev);
+if (ev.inControl) return; // typing into the settings dropdown etc.
+if (overlayOn) { hideOverlay(); return; } // the resuming key is not counted
+if (ev.kind === 'escape') { showOverlay('Paused. Click or press any key to resume.'); return; }
+if (ev.kind === 'dead') { setWarn('dead', "⚠ Dead key detected (accent composing). Keyway expects a US QWERTY layout."); return; }
+if (ev.kind === 'compose') return;
+if (phase === 'done') {
+if (!ev.repeat && (ev.kind === 'enter' || ev.code === 'Space') &&
+performance.now() - doneAt >= CONFIG.nextExerciseGuardMs) startExercise(exIndex + 1);
+return;
+}
+if (ev.kind === 'backspace') { setHint('No Backspace needed in Practice: just press the correct key.'); return; }
+const r = engine.handle(ev);
+if (r.type === 'ignored') return;
+if (!session.lineStartedAt) session.lineStartedAt = Date.now();
+if (r.type === 'error') {
+session.streak = 0;
+keyboardView.flash(ev.code, 'bad');
+setHint(errorHint(r, ev));
+refresh();
+updateHud();
+return;
+}
+if (r.firstTry) { session.streak++; if (session.streak > session.best) session.best = session.streak; }
+keyboardView.flash(ev.code, 'ok');
+setHint(r.note ? techniqueHint(r.note) : '');
+if (r.wordDone) promptView.glowWord(r.pos);
+if (r.type === 'done') finish(r.summary); else { refresh(); updateHud(); }
+}
+async function checkLayoutMap() {
+try {
+if (!navigator.keyboard || !navigator.keyboard.getLayoutMap) return;
+const m = await navigator.keyboard.getLayoutMap();
+const probes = { KeyQ: 'q', KeyW: 'w', KeyA: 'a', KeyZ: 'z', KeyY: 'y', KeyM: 'm' };
+const off = Object.entries(probes).filter(([c, ch]) => m.get(c) && m.get(c) !== ch);
+if (off.length) setWarn('layout', "⚠ Your keyboard layout doesn't appear to be US QWERTY");
+} catch (_) { /* not available here; the heuristic still runs */ }
+}
+function renderLegend() {
+$('legend').innerHTML = [
+['pinky', 'Pinky (LP / RP)'], ['ring', 'Ring (LR / RR)'], ['middle', 'Middle (LM / RM)'],
+['index', 'Index (LI / RI)'], ['thumb', 'Thumb (TH)']
+].map(([t, l]) => `<span><i class="t-${t}"></i>${l}</span>`).join('') +
+'<span>Hands: ▼ + solid outline = finger for the next key · ▼ + dashed = finger holding Shift</span>';
+}
+function renderSelfTest() {
+const res = selfTest.run();
+const passed = res.filter(r => r.pass).length;
+const ok = passed === res.length;
+const box = $('selftest');
+box.className = ok ? 'pass' : 'fail';
+box.querySelector('summary').textContent = `Self-test ${passed}/${res.length} ${ok ? '✓' : '✕'}`;
+$('selftestList').innerHTML = res.map(r =>
+`<li class="${r.pass ? '' : 'bad'}">${r.pass ? '✓' : '✕'} ${esc(r.name)}${r.detail ? ' (' + esc(r.detail) + ')' : ''}</li>`
+).join('');
+}
+function init() {
+$('ver').textContent = `v${CONFIG.version} (${CONFIG.milestone})`;
+const sel = $('digit6');
+sel.value = s.digit6Finger;
+sel.addEventListener('change', () => {
+s.digit6Finger = sel.value;
+settings.save(s);
+keyboardView.render($('kb'), s.digit6Finger);
+if (engine) { engine.setOptions({ digit6: s.digit6Finger }); refresh(); }
+sel.blur(); // so subsequent typing doesn't change the select
+});
+// Don't leave focus on the Self-test summary (Enter would toggle it while typing)
+$('selftest').addEventListener('toggle', () => {
+const a = document.activeElement;
+if (a && a.tagName === 'SUMMARY') a.blur();
+});
+keyboardView.render($('kb'), s.digit6Finger);
+handsView.render($('handL'), $('handR'));
+renderLegend();
+renderSelfTest();
+input.on(msg => {
+if (msg.type === 'down') return handleDown(msg.ev);
+if (msg.type === 'up') { keyboardView.release(msg.code); updateCaps(msg.caps); return; }
+if (msg.type === 'reset') {
+keyboardView.releaseAll();
+if (msg.reason === 'blur') showOverlay('Click or press any key to resume.');
+}
+});
+input.attach();
+$('focusOverlay').addEventListener('click', hideOverlay);
+startExercise(0);
+if (!document.hasFocus()) showOverlay('Click or press any key to start.');
+checkLayoutMap();
+}
+return { init };
+})();
+app.init();
+})();
+</script>
+</body>
+</html>
